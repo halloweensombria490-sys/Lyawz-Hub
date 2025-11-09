@@ -1,0 +1,348 @@
+-- LyawzHub_Local_Final.lua
+-- Coloque em StarterPlayerScripts como LocalScript
+-- Requer RemoteEvents em ReplicatedStorage: LyawzHubEvent, LyawzHubDeliverMessage
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local StarterGui = game:GetService("StarterGui")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local hubEvent = ReplicatedStorage:WaitForChild("LyawzHubEvent")
+local deliverEvent = ReplicatedStorage:WaitForChild("LyawzHubDeliverMessage")
+
+-- util
+local function new(class, props)
+    local o = Instance.new(class)
+    if props then for k,v in pairs(props) do o[k]=v end end
+    return o
+end
+
+-- remove antigo
+local old = PlayerGui:FindFirstChild("LyawzHub")
+if old then old:Destroy() end
+
+local screenGui = new("ScreenGui", {Parent = PlayerGui, Name = "LyawzHub", ResetOnSpawn = false})
+
+-- ---------- Floating button (52x52 estilo espaço, movível) ----------
+local floatBtn = new("TextButton", {
+    Parent = screenGui,
+    Name = "LyawzFloat",
+    Size = UDim2.new(0,52,0,52),
+    Position = UDim2.new(0.04,0,0.7,0),
+    BackgroundColor3 = Color3.fromRGB(0,0,0),
+    Text = "",
+    AutoButtonColor = true,
+})
+floatBtn.BorderSizePixel = 0
+-- pontos brancos (simples)
+for i=1,40 do
+    local dot = new("Frame", {
+        Parent = floatBtn,
+        Size = UDim2.new(0,2,0,2),
+        Position = UDim2.new(math.random(),0,math.random(),0),
+        BackgroundColor3 = Color3.new(1,1,1),
+        BorderSizePixel = 0
+    })
+end
+-- permitir mover o floatBtn (básico: drag)
+local dragging = false
+local dragStart, startPos
+floatBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = floatBtn.Position
+    end
+end)
+floatBtn.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+floatBtn.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement and dragging and dragStart and startPos then
+        local delta = input.Position - dragStart
+        floatBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+-- ---------- Main UI ----------
+local mainFrame = new("Frame", {
+    Parent = screenGui,
+    Name = "MainFrame",
+    Size = UDim2.new(0,360,0,360),
+    Position = UDim2.new(0.5,-180,0.5,-180),
+    AnchorPoint = Vector2.new(0.5,0.5),
+    BackgroundColor3 = Color3.fromRGB(25,25,28),
+    Active = true,
+    Draggable = true,
+    Visible = false
+})
+
+-- Top area: username and Painel button
+local topArea = new("Frame", {Parent = mainFrame, Size = UDim2.new(1,0,0,64), BackgroundColor3 = Color3.fromRGB(18,18,20), BorderSizePixel = 0})
+local nameLabel = new("TextLabel", {
+    Parent = topArea,
+    Position = UDim2.new(0,12,0,8),
+    Size = UDim2.new(1,-140,0,28),
+    BackgroundTransparency = 1,
+    Text = "@ney_edits283",
+    TextColor3 = Color3.fromRGB(230,230,230),
+    Font = Enum.Font.GothamBold,
+    TextSize = 20,
+    TextXAlignment = Enum.TextXAlignment.Left
+})
+local painelBtn = new("TextButton", {
+    Parent = topArea,
+    Position = UDim2.new(1,-120,0,10),
+    Size = UDim2.new(0,100,0,24),
+    Text = "Painel",
+    Font = Enum.Font.Gotham,
+    TextSize = 14,
+    BackgroundColor3 = Color3.fromRGB(40,40,44),
+    TextColor3 = Color3.fromRGB(240,240,240),
+    BorderSizePixel = 0
+})
+
+-- Key screen (inicialmente escondida) - parecido com Coquette
+local keyFrame = new("Frame", {
+    Parent = mainFrame,
+    Size = UDim2.new(0,240,0,120),
+    Position = UDim2.new(0.5,-120,0.5,-60),
+    AnchorPoint = Vector2.new(0.5,0.5),
+    BackgroundColor3 = Color3.fromRGB(16,16,18),
+    Visible = false
+})
+local keyLabel = new("TextLabel", {
+    Parent = keyFrame,
+    Position = UDim2.new(0,12,0,8),
+    Size = UDim2.new(1,-24,0,28),
+    BackgroundTransparency = 1,
+    Text = "Digite a Key para desbloquear",
+    TextColor3 = Color3.fromRGB(220,220,220),
+    Font = Enum.Font.Gotham,
+    TextSize = 16
+})
+local keyBox = new("TextBox", {
+    Parent = keyFrame,
+    Position = UDim2.new(0,12,0,44),
+    Size = UDim2.new(1,-24,0,26),
+    PlaceholderText = "Key...",
+    Text = "",
+    Font = Enum.Font.Gotham,
+    TextSize = 14,
+    TextColor3 = Color3.fromRGB(240,240,240),
+    BackgroundColor3 = Color3.fromRGB(26,26,28),
+    BorderSizePixel = 0
+})
+local keySubmit = new("TextButton", {
+    Parent = keyFrame,
+    Position = UDim2.new(0.5,-48,1,-36),
+    Size = UDim2.new(0,96,0,24),
+    Text = "Confirmar",
+    Font = Enum.Font.GothamBold,
+    TextSize = 14,
+    BackgroundColor3 = Color3.fromRGB(60,120,220),
+    TextColor3 = Color3.fromRGB(255,255,255),
+    BorderSizePixel = 0
+})
+-- Feedback
+local keyFeedback = new("TextLabel", {Parent = keyFrame, Position = UDim2.new(0,12,1,-60), Size = UDim2.new(1,-24,0,18), BackgroundTransparency=1, Text="", Font=Enum.Font.Gotham, TextSize=13, TextColor3=Color3.fromRGB(220,120,120)})
+
+-- show key screen on Painel press
+painelBtn.MouseButton1Click:Connect(function()
+    keyFrame.Visible = true
+end)
+
+-- Key check
+local correctKey = "Ne-vnq"
+local unlocked = false
+keySubmit.MouseButton1Click:Connect(function()
+    if keyBox.Text == correctKey then
+        unlocked = true
+        keyFeedback.Text = "Key correta! Painel desbloqueado."
+        keyFrame.Visible = false
+        mainFrame.Visible = true
+        -- enable options (handled later by checking unlocked)
+    else
+        keyFeedback.Text = "Key incorreta."
+    end
+end)
+
+-- Close main header (X) and hide toggle
+local closeBtn = new("TextButton", {Parent = topArea, Position = UDim2.new(1,-36,0,10), Size = UDim2.new(0,28,0,24), Text = "X", BackgroundColor3 = Color3.fromRGB(170,50,50), TextColor3 = Color3.new(1,1,1), BorderSizePixel = 0})
+closeBtn.MouseButton1Click:Connect(function()
+    mainFrame.Visible = false
+end)
+
+-- Left and right panels
+local leftPanel = new("ScrollingFrame", {Parent = mainFrame, Position = UDim2.new(0,8,0,74), Size = UDim2.new(0,164,0,276), BackgroundColor3 = Color3.fromRGB(20,20,22), BorderSizePixel = 0, ScrollBarThickness = 6, AutomaticCanvasSize = Enum.AutomaticSize.Y})
+local rightPanel = new("Frame", {Parent = mainFrame, Position = UDim2.new(0,180,0,74), Size = UDim2.new(0,172,0,276), BackgroundColor3 = Color3.fromRGB(18,18,20), BorderSizePixel = 0})
+
+-- helper para criar botões no leftPanel
+local function makeOption(text, onClick)
+    local btn = new("TextButton", {Parent = leftPanel, Size = UDim2.new(1,-12,0,36), BackgroundColor3 = Color3.fromRGB(36,36,40), BorderSizePixel = 0, Text = text, Font = Enum.Font.Gotham, TextSize = 14, TextColor3 = Color3.fromRGB(230,230,230)})
+    btn.Position = UDim2.new(0,6,0,(#leftPanel:GetChildren()-1)*42)
+    btn.MouseButton1Click:Connect(function() if unlocked then onClick(btn) else keyFeedback.Text = "Abra o Painel e insira a Key." end end)
+    return btn
+end
+
+-- Mensagem temporária local
+local function showMessage(txt)
+    local n = new("TextLabel", {Parent = screenGui, Size = UDim2.new(0,260,0,36), Position = UDim2.new(0.5,-130,0.15,0), BackgroundColor3 = Color3.fromRGB(40,40,44), TextColor3 = Color3.fromRGB(240,240,240), Text = txt, Font = Enum.Font.Gotham, TextSize = 14, AnchorPoint = Vector2.new(0.5,0.5)})
+    n.BorderSizePixel = 0
+    game:GetService("Debris"):AddItem(n,2.2)
+end
+
+-- ---------- Right panel inputs (target box, message box, sliders etc) ----------
+local targetBox = new("TextBox", {Parent = rightPanel, Position = UDim2.new(0,8,0,8), Size = UDim2.new(1,-16,0,28), PlaceholderText = "Nome do alvo", Text = "", Font = Enum.Font.Gotham, TextSize = 14, TextColor3 = Color3.fromRGB(220,220,220), BackgroundColor3 = Color3.fromRGB(26,26,28), BorderSizePixel = 0})
+local messageBox = new("TextBox", {Parent = rightPanel, Position = UDim2.new(0,8,0,44), Size = UDim2.new(1,-16,0,80), PlaceholderText = "Mensagem ao alvo...", Text = "", Font = Enum.Font.Gotham, TextSize = 14, TextColor3 = Color3.fromRGB(220,220,220), BackgroundColor3 = Color3.fromRGB(26,26,28), BorderSizePixel = 0, TextWrapped = true})
+
+-- ---------- Opções principais (incluindo seção "Opções Roubada") ----------
+-- Função de envio ao servidor: action = "Jail"|"Kill"|"Bring"|"MessageToTarget"
+local function sendAction(action, extra)
+    extra = extra or {}
+    local params = { target = targetBox.Text }
+    for k,v in pairs(extra) do params[k]=v end
+    if targetBox.Text == "" then
+        showMessage("Digite o nome do alvo à direita.")
+        return
+    end
+    hubEvent:FireServer(action, params)
+end
+
+-- Opções RGB automáticas (ativadas por padrão)
+local autoRGB = true
+spawn(function()
+    while true do
+        if autoRGB then
+            local char = LocalPlayer.Character
+            if char then
+                for _,part in pairs(char:GetChildren()) do
+                    if part:IsA("BasePart") then
+                        local h = math.random()
+                        part.Color = Color3.fromHSV(h, 0.7, 0.9)
+                    end
+                end
+            end
+            -- Carro/casa: tentativas locais (procura objetos do jogo que contenham "Car" ou "House" no nome)
+            for _,obj in ipairs(workspace:GetDescendants()) do
+                if obj:IsA("BasePart") then
+                    local n = obj.Name:lower()
+                    if n:find("car") or n:find("vehicle") then
+                        local h = math.random()
+                        obj.Color = Color3.fromHSV(h, 0.7, 0.9)
+                    elseif n:find("house") or n:find("home") or n:find("house") then
+                        local h = math.random()
+                        obj.Color = Color3.fromHSV(h, 0.6, 0.85)
+                    end
+                end
+            end
+        end
+        wait(0.8)
+    end
+end)
+
+-- Opções roubada
+makeOption("Jail (núcleo 4s)", function()
+    sendAction("Jail")
+    showMessage("Pedido de Jail enviado.")
+end)
+
+makeOption("Bring (puxar até 400)", function()
+    sendAction("Bring")
+    showMessage("Pedido de Bring enviado.")
+end)
+
+makeOption("Kill (teleporta e mata)", function()
+    sendAction("Kill")
+    showMessage("Pedido de Kill enviado.")
+end)
+
+-- Enviar mensagem ao alvo (vai aparecer no chat do alvo via evento servidor->cliente)
+makeOption("Enviar mensagem ao alvo", function()
+    local texto = tostring(messageBox.Text or "")
+    if texto == "" then
+        showMessage("Escreva uma mensagem no campo à direita.")
+        return
+    end
+    sendAction("MessageToTarget", { message = texto })
+    showMessage("Mensagem enviada ao alvo (se estiver online).")
+end)
+
+-- Teleport local (cliente)
+makeOption("Teleport local ao alvo", function()
+    local name = targetBox.Text
+    if name == "" then showMessage("Digite o nome do alvo.") return end
+    local t = Players:FindFirstChild(name)
+    local char = LocalPlayer.Character
+    if t and t.Character and char and char:FindFirstChild("HumanoidRootPart") and t.Character:FindFirstChild("HumanoidRootPart") then
+        char.HumanoidRootPart.CFrame = t.Character.HumanoidRootPart.CFrame + Vector3.new(0,5,0)
+        showMessage("Teleport local executado.")
+    else
+        showMessage("Alvo não encontrado.")
+    end
+end)
+
+-- Sons (5 sons estilo Coquette; muda ciclo)
+local soundIds = {
+    "rbxassetid://184352210",
+    "rbxassetid://142376088",
+    "rbxassetid://184352264",
+    "rbxassetid://142376054",
+    "rbxassetid://184352131"
+}
+local soundIndex = 1
+makeOption("Tocar som (Coquette x5)", function()
+    local id = soundIds[soundIndex]
+    local s = new("Sound", screenGui)
+    s.SoundId = id
+    s.Volume = 1
+    s:Play()
+    game:GetService("Debris"):AddItem(s,6)
+    soundIndex = soundIndex + 1
+    if soundIndex > #soundIds then soundIndex = 1 end
+end)
+
+-- Mostrar/ocultar o menu via floatBtn e atalho
+local menuOpen = false
+floatBtn.MouseButton1Click:Connect(function()
+    if not unlocked then
+        -- abrir key frame
+        keyFrame.Visible = true
+        return
+    end
+    menuOpen = not menuOpen
+    mainFrame.Visible = menuOpen
+end)
+UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.KeyCode == Enum.KeyCode.RightControl then
+        if not unlocked then keyFrame.Visible = true return end
+        menuOpen = not menuOpen
+        mainFrame.Visible = menuOpen
+    end
+end)
+
+-- ---------- Receber mensagem do servidor para mostrar no chat do jogador (target) ----------
+-- Este listener exibe a mensagem como System Message no chat do jogador alvo.
+deliverEvent.OnClientEvent:Connect(function(text, fromName)
+    -- Exibe no chat do jogador local (apenas o alvo verá)
+    local success, err = pcall(function()
+        StarterGui:SetCore("ChatMakeSystemMessage", {
+            Text = "[Lyawz] " .. (fromName and ("De: "..fromName.." - ") or "") .. text;
+            Color = Color3.fromRGB(255,200,200);
+            Font = Enum.Font.SourceSansBold;
+            FontSize = Enum.FontSize.Size24;
+        })
+    end)
+    if not success then
+        -- fallback: mostra label temporária
+        showMessage("[Lyawz] " .. (fromName and (fromName..": ") or "") .. text)
+    end
+end)
